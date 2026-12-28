@@ -107,6 +107,8 @@ public partial class MainWindow : Window
         _settings.SaveGame(_model.Game);
     }
 
+    public static string PictureFilter => L.T("Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff");
+
     void OnAbout(object sender, RoutedEventArgs e) => new AboutWindow(About.Donate) { Owner = this }.ShowDialog();
 
     static SlotRow SlotOf(object sender) => (SlotRow)((FrameworkElement)sender).DataContext;
@@ -129,18 +131,61 @@ public partial class MainWindow : Window
     {
         var slot = (PictureSlot)((FrameworkElement)sender).DataContext;
         var dialog = new OpenFileDialog { Filter = L.T("Картинки|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff") };
-        if (dialog.ShowDialog(this) == true) await _model.Ground.LoadAsync(slot, dialog.FileName);
+        if (dialog.ShowDialog(this) == true) await LoadAsync(slot, dialog.FileName);
     }
 
     async void OnPictureSlotDrop(object sender, DragEventArgs e)
     {
         if (PictureIn(e) is not { } file) return;
         e.Handled = true;
-        await _model.Ground.LoadAsync((PictureSlot)((FrameworkElement)sender).DataContext, file);
+        await LoadAsync((PictureSlot)((FrameworkElement)sender).DataContext, file);
+    }
+
+    Task LoadAsync(PictureSlot slot, string file) =>
+        new[] { _model.Sky.Day, _model.Sky.Night }.FirstOrDefault(s => s.Slot == slot) is { } sky ? _model.Sky.LoadAsync(sky, file) : _model.Ground.LoadAsync(slot, file);
+
+    void OnPictures(object sender, RoutedEventArgs e)
+    {
+        var row = (ModRow)((FrameworkElement)sender).DataContext;
+        new PicturesWindow(row.Name, row.Pictures!) { Owner = this }.ShowDialog();
+    }
+
+    async void OnCube(object sender, RoutedEventArgs e) => await CubeAsync(sender, []);
+
+    async Task CubeAsync(object sender, string[] files)
+    {
+        var slot = (SkySlot)((FrameworkElement)sender).DataContext;
+        var window = new CubeWindow(slot.Cube) { Owner = this };
+        if (files.Length > 0) window.Loaded += async (_, _) => await window.AddAsync(files);
+        if (window.ShowDialog() == true) await _model.Sky.AssembleAsync(slot, window.Sides);
+    }
+
+    static string[] PicturesIn(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) is string[] files && files.All(IsPicture) ? files : [];
+
+    void OnSkyDragOver(object sender, DragEventArgs e)
+    {
+        if (PicturesIn(e).Length == 0) return;
+        e.Effects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    async void OnSkyDrop(object sender, DragEventArgs e)
+    {
+        if (PicturesIn(e) is { Length: > 1 } sides)
+        {
+            e.Handled = true;
+            await CubeAsync(sender, sides);
+            return;
+        }
+        if (PictureIn(e) is not { } file) return;
+        e.Handled = true;
+        await _model.Sky.LoadAsync((SkySlot)((FrameworkElement)sender).DataContext, file);
     }
 
     static string? PictureIn(DragEventArgs e) => e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } files
-        && Path.GetExtension(files[0]).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff" ? ((string[])e.Data.GetData(DataFormats.FileDrop))[0] : null;
+        && IsPicture(files[0]) ? files[0] : null;
+
+    static bool IsPicture(string file) => Path.GetExtension(file).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tif" or ".tiff";
 
     void OnSlotDragOver(object sender, DragEventArgs e)
     {

@@ -311,6 +311,12 @@ public sealed class ModLibrary(string modsRoot, string storeRoot, Func<bool>? is
         catch (ModException) { return false; }
     }
 
+    /// <summary>Где сейчас лежит файл установленного мода.</summary>
+    public string PathOf(ModInfo mod, string file) => mod.State == ModState.Enabled ? Live(file) : Off(file);
+
+    /// <summary>Включённый мод, которому принадлежит файл.</summary>
+    public string? OwnerOf(string path) => List().FirstOrDefault(m => m.State == ModState.Enabled && m.Files.Contains(path, Paths))?.Name;
+
     /// <summary>Где лежит действующий файл мода, если он есть.</summary>
     public string? FindLive(string path) => File.Exists(Live(path)) ? Live(path) : null;
 

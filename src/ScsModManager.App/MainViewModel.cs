@@ -50,8 +50,9 @@ public sealed record Prompt(string Title, string Text, string? Warning = null, I
 }
 
 /// <param name="StoredFile">Пакет в хранилище, если мод не установлен.</param>
-public sealed record ModRow(string Name, string Details, string? Warning, bool IsOn, bool CanToggle, bool CanRemove, string? StoredFile)
+public sealed record ModRow(string Name, string Details, string? Warning, bool IsOn, bool CanToggle, bool CanRemove, string? StoredFile, IReadOnlyList<ModPicture>? Pictures = null)
 {
+    public bool HasPictures => Pictures is { Count: > 0 };
     public bool CanInstall => StoredFile != null;
 }
 
@@ -78,6 +79,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public TexturesViewModel Textures { get; }
     public RoadsViewModel Roads { get; }
     public GroundViewModel Ground { get; }
+    public SkyViewModel Sky { get; }
     public ICommand Toggle { get; }
     public ICommand Remove { get; }
     public ICommand InstallStored { get; }
@@ -94,6 +96,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Textures = new(this, library, reveal ?? (_ => { }));
         Roads = new(this, library, reveal ?? (_ => { }));
         Ground = new(this, library);
+        Sky = new(this, library);
         Toggle = new Command(p => ToggleAsync((ModRow)p!));
         Remove = new Command(p => RemoveAsync((ModRow)p!));
         InstallStored = new Command(p => InstallAsync([((ModRow)p!).StoredFile!]));
@@ -105,10 +108,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         No = new Command(_ => Reply(false));
     }
 
-    public GameInstall? Game { get => _game; set { _game = value; _catalog = null; Textures.Reset(); Roads.Reset(); Ground.Reset(); OpenTab(); Changed(); Changed(nameof(GameText)); Changed(nameof(CanLaunch)); } }
+    public GameInstall? Game { get => _game; set { _game = value; _catalog = null; Textures.Reset(); Roads.Reset(); Ground.Reset(); Sky.Reset(); OpenTab(); Changed(); Changed(nameof(GameText)); Changed(nameof(CanLaunch)); } }
     public string GameText => _game == null ? L.T("Игра не найдена. Укажите её папку") : _game.Root;
     public Prompt? Prompt { get => _prompt; private set { _prompt = value; Changed(); Changed(nameof(HasPrompt)); Changed(nameof(CanUseList)); } }
-    /// <summary>0 - моды, 1 - модели, 2 - дороги, 3 - земля.</summary>
+    /// <summary>0 - моды, 1 - модели, 2 - дороги, 3 - земля, 4 - небо.</summary>
     public int SelectedTab { get => _tab; set { _tab = value; Changed(); OpenTab(); } }
     /// <summary>0 - русский, 1 - английский.</summary>
     public int Language
@@ -126,6 +129,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Textures.Relanguage();
         Roads.Relanguage();
         Ground.Relanguage();
+        Sky.Relanguage();
         Changed(null);
         OpenTab();
         return RefreshAsync();
@@ -162,6 +166,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (_tab == 1) _ = Textures.OpenAsync();
         if (_tab == 2) _ = Roads.OpenAsync();
         if (_tab == 3) _ = Ground.OpenAsync();
+        if (_tab == 4) _ = Sky.OpenAsync();
     }
 
     public async Task StartAsync()
@@ -183,20 +188,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
         Mods.Clear();
         foreach (var m in mods) Mods.Add(Row(m));
         foreach (var s in stored.Where(s => !mods.Any(m => m.Name.Equals(s.ModName, StringComparison.OrdinalIgnoreCase))))
-            Mods.Add(new(Path.GetFileNameWithoutExtension(s.File), L.F($"Не установлен, копия сохранена. {Count(s.Manifest.Files.Count)}"), null, false, false, false, s.File));
+            Mods.Add(new(Path.GetFileNameWithoutExtension(s.File), L.F($"Не установлен, копия сохранена. {Count(s.Manifest.Files.Count)}"), null, false, false, false, s.File, Packed(s)));
         Changed(nameof(IsEmpty));
         Status = L.F($"Включено модов: {mods.Count(m => m.State == ModState.Enabled)} из {mods.Count}.")
             + (loose > 0 ? L.F($" Вне модов: {Count(loose)}, менеджер их не трогает.") : "");
     });
 
-    static ModRow Row(ModInfo m)
+    static List<ModPicture> Packed(StoredPack s)
+    {
+        var pack = new Lazy<ScsPack>(() => ScsPack.Open(s.File));
+        return [.. s.Manifest.Files.Where(ModPicture.IsPicture).Select(f => new ModPicture(Path.GetFileName(f), () => pack.Value.Read(pack.Value.Files.First(p => p.Path.Equals(f, StringComparison.OrdinalIgnoreCase)))))];
+    }
+
+    ModRow Row(ModInfo m)
     {
         if (m.State == ModState.Broken) return new(m.Name, L.T("Список мода не читается"), m.Problem, false, false, false, null);
         var warnings = new List<string>();
         if (m.CodeFiles.Any()) warnings.Add(L.T("Внутри есть скрипты"));
         if (m.Missing.Count > 0) warnings.Add(L.F($"На диске не хватает: {Count(m.Missing.Count)}"));
         var details = (m.State == ModState.Enabled ? L.T("Включён. ") : L.T("Выключен. ")) + Count(m.Files.Count) + (m.Description is { } d ? ". " + (d == ModLibrary.OwnMark ? L.T(d) : d) : "");
-        return new(m.Name, details, warnings.Count > 0 ? string.Join(". ", warnings) : null, m.State == ModState.Enabled, true, true, null);
+        return new(m.Name, details, warnings.Count > 0 ? string.Join(". ", warnings) : null, m.State == ModState.Enabled, true, true, null,
+            [.. m.Files.Except(m.Missing, StringComparer.OrdinalIgnoreCase).Where(ModPicture.IsPicture).Select(f => new ModPicture(Path.GetFileName(f), () => File.ReadAllBytes(_library.PathOf(m, f))))]);
     }
 
     /// <summary>Показывает содержимое каждого пакета и ставит его после согласия.</summary>

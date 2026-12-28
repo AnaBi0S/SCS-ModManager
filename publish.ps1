@@ -1,4 +1,4 @@
-﻿# Собирает программу. Менеджер перед запуском надо закрыть.
+﻿# Собирает программу. Менеджер, запущенный из dist или dist-portable, перед этим надо закрыть.
 #   dist           нужен установленный .NET 10 Desktop Runtime
 #   dist-portable  свой .NET лежит в папке runtime, на чужом компьютере ничего ставить не надо
 #   release        установщик, если найден Inno Setup
@@ -7,7 +7,7 @@ $dotnet = Join-Path $env:ProgramFiles 'dotnet'
 $dist = Join-Path $PSScriptRoot 'dist'
 $portable = Join-Path $PSScriptRoot 'dist-portable'
 $release = Join-Path $PSScriptRoot 'release'
-if (Get-Process ScsModManager -ErrorAction SilentlyContinue) { throw 'Close SCS Mod Manager first' }
+if (Get-Process ScsModManager -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or (Split-Path $_.Path) -in $dist, $portable }) { throw 'Close SCS Mod Manager first' }
 
 # Старые файлы убираем, иначе в сборку попадёт лишнее от прошлых версий
 foreach ($dir in $dist, $portable) { if (Test-Path $dir) { Remove-Item $dir -Recurse -Force } }

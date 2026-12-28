@@ -21,10 +21,23 @@ public sealed class PictureSlot : INotifyPropertyChanged
 
     readonly string _hint;
     public string Hint => L.T(_hint);
+    /// <summary>Подсказка у рельефа: что сюда класть.</summary>
+    public string? Help => _hint != "Рельеф" ? null
+        : L.T("Лучше всего карта нормалей: в имени normal или nor, вид DX или GL неважен. Подойдёт и серая карта высот: height или disp.\n\nЕсли оставить пустым, программа сделает рельеф сама по картинке.\n\nЗатенение (ao) и шероховатость (roughness) сюда не подходят.");
     public ICommand Clear { get; }
     public Picture? Picture { get; private set; }
     public BitmapSource? Image { get; private set; }
     public bool HasPicture => Picture != null;
+    /// <summary>То, что уже стоит из включённого мода. Показывается, пока не выбрана своя картинка.</summary>
+    public BitmapSource? Installed { get; private set; }
+    public BitmapSource? Shown => Image ?? Installed;
+
+    public void SetInstalled(Picture? picture)
+    {
+        if (picture == null && Installed == null) return;
+        Installed = picture?.Square().Resize(128, 128).ToImage();
+        PropertyChanged?.Invoke(this, new(null));
+    }
 
     public void Set(Picture? picture, string? file)
     {
@@ -52,6 +65,7 @@ public sealed class GroundViewModel : INotifyPropertyChanged
     TweakState _state = new(GroundDetail.Unknown, null, null);
     BitmapSource? _before, _after, _coverPreview;
     string _coverName = "", _coverNameEn = "", _stateText = "", _groundName = GroundMod;
+    string? _installedText;
     int _coverSize = 1, _repeat = 2, _map = 4, _detail, _look, _previewTurn;
     double _ownColor = 0.5;
 
@@ -106,6 +120,9 @@ public sealed class GroundViewModel : INotifyPropertyChanged
     public int Repeat { get => _repeat; set { _repeat = value; Changed(); _ = PreviewAsync(); } }
     public double OwnColor { get => _ownColor; set { _ownColor = value; Changed(); _ = PreviewAsync(); } }
     public BitmapSource? Before { get => _before; private set { _before = value; Changed(); } }
+    /// <summary>Какая земля стоит сейчас. Null - игровая.</summary>
+    public string? InstalledText { get => _installedText; private set { _installedText = value; Changed(); Changed(nameof(BeforeText)); } }
+    public string BeforeText => _installedText == null ? L.T("В игре") : L.T("Сейчас");
     public BitmapSource? After { get => _after; private set { _after = value; Changed(); } }
     public bool CanBuild => _main.CanChange && _atlas != null && Materials.Any(m => m.Color.HasPicture);
 
@@ -121,7 +138,8 @@ public sealed class GroundViewModel : INotifyPropertyChanged
     {
         _atlas = null;
         _state = new(GroundDetail.Unknown, null, null);
-        (Before, After) = (null, null);
+        (Before, After, InstalledText) = (null, null, null);
+        foreach (var m in Materials) { m.Color.SetInstalled(null); m.Normal.SetInstalled(null); }
         Refresh();
     }
 
@@ -172,10 +190,10 @@ public sealed class GroundViewModel : INotifyPropertyChanged
         }), file);
     });
 
-    static readonly string[] ColorWords = ["_basecolor", "_diffuse", "_diff", "_albedo", "_color", "_col"];
-    static readonly string[] ReliefWords = ["_normal", "_normaldx", "_normalgl", "_nor_dx", "_nor_gl", "_nor", "_bump", "_n", "_displacement", "_disp", "_height"];
+    static readonly string[] ColorWords = ["_basecolor", "_base_color", "_base", "_diffuse", "_diff", "_albedo", "_color", "_col"];
+    static readonly string[] ReliefWords = ["_normal", "_normaldx", "_normalgl", "_normal_dx", "_normal_gl", "_normal_directx", "_normal_opengl", "_nor_dx", "_nor_gl", "_nor", "_bump", "_n", "_displacement", "_disp", "_height"];
 
-    /// <summary>Файл рельефа рядом с картинкой. Понимает имена с Poly Haven (x_diff_1k - x_disp_1k) и ambientCG (x_Color - x_NormalDX).</summary>
+    /// <summary>Файл рельефа рядом с картинкой: сначала карта нормалей, потом высоты. Понимает имена с Poly Haven (x_diff_1k - x_disp_1k) и ambientCG (x_Color - x_NormalDX).</summary>
     public static string? FindRelief(string file)
     {
         string dir = Path.GetDirectoryName(file)!, stem = Path.GetFileNameWithoutExtension(file);
@@ -232,13 +250,38 @@ public sealed class GroundViewModel : INotifyPropertyChanged
         await Task.Delay(150); // ползунок двигают быстро, считаем только последнее положение
         if (turn != _previewTurn) return;
         var (recipe, map) = (Recipe(), GroundAtlas.Maps[_map]);
-        var (before, after) = await Task.Run(() =>
+        var (before, after, text, samples) = await Task.Run(() =>
         {
-            var old = GroundAtlas.GrassSample(atlas.Original(map).Color, recipe.HalfDetail).ToImage();
-            return (old, recipe.Materials.Count == 0 ? null : GroundAtlas.GrassSample(atlas.Build(map, GroundAtlas.Prepare(recipe)).Color, recipe.HalfDetail).ToImage());
+            var live = Installed(atlas, map);
+            var old = GroundAtlas.GrassSample(live?.Color ?? atlas.Original(map).Color, recipe.HalfDetail).ToImage();
+            var made = recipe.Materials.Count == 0 ? null : GroundAtlas.GrassSample(atlas.Build(map, GroundAtlas.Prepare(recipe)).Color, recipe.HalfDetail).ToImage();
+            // Выбрана своя картинка - земля соберётся заново, прежние материалы в неё не войдут
+            return (old, made, live?.Text, live is { } l && recipe.Materials.Count == 0 ? atlas.Samples(map, l.Color, l.Bump) : null);
         });
-        if (turn == _previewTurn) (Before, After) = (before, after);
+        if (turn != _previewTurn) return;
+        (Before, After, InstalledText) = (before, after, text);
+        foreach (var m in Materials)
+        {
+            m.Color.SetInstalled(samples?[(int)m.Kind]?.Color);
+            m.Normal.SetInstalled(samples?[(int)m.Kind]?.Bump);
+        }
     });
+
+    /// <summary>Земля этой карты из включённого мода или положенная вручную.</summary>
+    (Picture Color, Picture Bump, string Text)? Installed(GroundAtlas atlas, string map)
+    {
+        string path = GroundAtlas.ColorPath(map);
+        string? color = _library.FindLive(path), bump = _library.FindLive(GroundAtlas.BumpPath(map));
+        if (color == null && bump == null) return null;
+        try
+        {
+            var game = atlas.Original(map);
+            var text = (color == null ? _library.OwnerOf(GroundAtlas.BumpPath(map)) : _library.OwnerOf(path)) is { } mod ? L.F($"Сейчас включена земля «{mod}», её картинки показаны ниже.") : L.T("Сейчас стоит земля не из модов, её картинки показаны ниже.");
+            return (color == null ? game.Color : GroundAtlas.LoadLive(color), bump == null ? game.Bump : GroundAtlas.LoadLive(bump),
+                text + " " + L.T("Если выбрать новую картинку, земля соберётся заново, и всё, что не выбрано, станет как в игре."));
+        }
+        catch (ModException) { return null; } // повреждённую картинку показать нельзя, но вкладка должна работать
+    }
 
     Task BuildGroundAsync() => _main.Guard(async () =>
     {
@@ -277,6 +320,7 @@ public sealed class GroundViewModel : INotifyPropertyChanged
             }
         });
         await _main.RefreshAsync();
+        await PreviewAsync();
         await _main.ShowAsync(new(L.T("Земля собрана"), L.F($"Это мод «{mod}», он включён для всех карт. Изменения появятся при следующем запуске игры.")
             + (_state.Detail == GroundDetail.Game ? L.T("\n\nСейчас игра рисует землю размыто. Чтобы увидеть детали, включите полную чёткость ниже.") : "")));
     });
@@ -309,6 +353,7 @@ public sealed class GroundViewModel : INotifyPropertyChanged
             await _main.Work(() => { foreach (var m in mods) _library.Remove(m); });
         }
         await _main.RefreshAsync();
+        await PreviewAsync();
         await _main.ShowAsync(new(L.T("Стоит земля игры"), L.T("Своих картинок земли больше нет. Чёткость и шейдер настраиваются отдельно, ниже.")));
     });
 

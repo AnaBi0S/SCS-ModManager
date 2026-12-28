@@ -21,6 +21,8 @@ Files worth knowing:
 - `GameTweaks.cs` holds exe offsets, neighbouring bytes and shader hashes.
 - `TextureCatalog.cs` and `Roads.cs` find models, roads and their pictures. `Xac.cs` reads models.
 - `GroundAtlas.cs`, `BrushCover.cs`, `RoadSkin.cs` build ground, brush surfaces and roads.
+- `Skies.cs` (core) reads sky sets, city types and lighting by hour. `SkyPainter.cs` lays a panorama over the game's dome, `SkyCube.cs` turns six cube pictures into a panorama, `SkyView.cs` and `SkyViewModel.cs` run the Sky tab.
+- `GroundViewModel.FindRelief` finds a relief map next to a picture: normals first, then heights.
 - `ModelRenderer.cs` draws the 3D preview on the CPU.
 - `AboutWindow.xaml.cs` holds the author, link and donation address (`About`).
 

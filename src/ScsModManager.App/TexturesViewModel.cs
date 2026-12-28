@@ -48,7 +48,11 @@ public sealed class ItemRow(GameItem item, Func<GameItem, BitmapSource?> draw)
 }
 /// <summary>Одна картинка выбранного: какая в игре и какая будет.</summary>
 public sealed record SlotRow(GameTexture Texture, string Title, string Details, string? Shared, string? State,
-    BitmapSource Before, BitmapSource? After, bool CanRevert, TexturesViewModel Owner);
+    BitmapSource Before, BitmapSource? After, bool CanRevert, TexturesViewModel Owner)
+{
+    public string? Help => Texture.Kind != TextureKind.Bump ? null
+        : L.T("Лучше всего карта нормалей: в имени normal или nor, вид DX. Подойдёт и серая карта высот: height или disp, программа сама сделает из неё нормали.\n\nЕсли не менять, останется рельеф игры.\n\nЗатенение (ao) и шероховатость (roughness) сюда не подходят.");
+}
 
 /// <summary>Вкладка «Модели»: здания, машины, пропы и мосты.</summary>
 public class TexturesViewModel : INotifyPropertyChanged

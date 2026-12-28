@@ -36,6 +36,7 @@ A 32-bit Direct3D 9 engine that can address up to 4 GB. Almost everything is sto
 - **[V]** The `Low_` prefix is a small copy for the farthest view. Recreate it together with the main picture.
 - **[V]** The texture name cannot be guessed from the building name. Read it from the `.xac`, ignoring case. The model often says `.dds` while the file is `.png`.
 - **[V]** One texture may serve several models.
+- **[V]** Building `_bump` maps are in DirectX format (136 checked).
 - **[V]** Textures larger than the original are accepted: 1024 instead of 512 for a building and for roads.
 - `interface` textures are tied to coordinates, so do not change their size or layout.
 
@@ -168,7 +169,22 @@ For 4096 in `SCSDestinations.exe`, 0x3F6A74 and 0x3F6C54 become `0A`. The change
 - Colour is 1024×1024, relief comes from the picture, shine is even and equal to the old average.
 - **[V]** Sidewalk: colour up to 512×1024 with proportions kept, relief 256×512 from the same picture, even shine. The seams of the game's slabs disappeared.
 
-## 7. Lessons
+## 7. Sky
+
+- **[C]** The dome is `Data\Graphics\Models\SC5_Skybox.xac` with the shader `e_SkyDome.fx`. Layers in order: sky colour (stars at night), sun, moon, clouds.
+- **[C]** The sky colour is not a picture. It is a gradient of `SkyLow`, `SkyMid`, `SkyHigh` by hour from `XMLDb\Art\LightingSets\*.xml`, which also holds `cloudAlpha`, the visibility of the day picture.
+- **[V]** Replacing the pictures through ProgramData works: `SC5S_*_Good Weather` by day, `SC5S_Night` at night. A city without buildings uses the `Default` set.
+- **[V]** A picture holds two strips of 180° each and is seen from inside, so it must be mirrored. The bottom of a strip is the horizon, the top is the zenith. Hills hide the lowest part.
+- **[V]** The night picture is drawn at full brightness, so paint it dark. The day picture stays faintly visible over it.
+- **[V]** The change between day and night is gradual.
+- **[?]** Not tried: bad weather, other sets, custom `LightingSets`, sun and moon.
+
+## 8. Distant view
+
+- **[C]** `VideoSettings` in `Constants.xml` has `TextureLODDistance` (25/32/39/50) and `LODDistance` (50/90/160/320), one number per quality level.
+- **[V]** Raising them to 1000 in a copy placed in ProgramData did not make distant buildings sharper. **[?]** The path `./Data/XMLDb/Constants` is written directly in the exe, so the game probably reads this file only from its own folder.
+
+## 9. Lessons
 
 - Judge only by the game. An emulator run and our own renders both promised more sharpness than the screen showed.
 - When a measurement is odd, check the assumption about scale first. The blur was explained by a patch twice as wide as expected.

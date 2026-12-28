@@ -11,12 +11,11 @@
                         ToolTip="{local:T 'Нажмите, чтобы выбрать картинку, или перетащите её сюда'}">
                     <Grid>
                         <TextBlock Text="{local:T 'Выбрать…'}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        <Image Source="{Binding Image}" Width="88" Height="88" />
+                        <Image Source="{Binding Shown}" Width="88" Height="88" />
                     </Grid>
                 </Button>
-                <TextBlock FontSize="12" Margin="0,4,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                    <Run Text="{Binding Hint, Mode=OneWay}" />
-                </TextBlock>
+                <ContentControl Style="{StaticResource HelpLabel}" Tag="{Binding Hint}" Content="{Binding Help}" FontSize="12" Margin="0,4,0,0" HorizontalAlignment="Center"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                 <TextBlock FontSize="12" HorizontalAlignment="Center" Visibility="{Binding HasPicture, Converter={StaticResource Shown}}">
                     <Hyperlink Command="{Binding Clear}"><Run Text="{local:T 'Убрать'}" /></Hyperlink>
                 </TextBlock>
@@ -35,6 +34,30 @@
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
+        <DataTemplate DataType="{x:Type local:SkySlot}">
+            <DockPanel Margin="0,0,0,14" AllowDrop="True" DragOver="OnSkyDragOver" Drop="OnSkyDrop">
+                <ContentControl DockPanel.Dock="Left" Content="{Binding Slot}" Focusable="False" />
+                <StackPanel Margin="4,0,0,0">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                    <StackPanel Margin="0,8,0,0" Visibility="{Binding HasPicture, Converter={StaticResource Shown}}">
+                        <TextBlock Text="{local:T 'Что на картинке'}" Style="{StaticResource Quiet}" Margin="0,0,0,4" />
+                        <ComboBox SelectedIndex="{Binding Layout}" AutomationProperties.Name="{local:T 'Что на картинке'}">
+                            <ComboBoxItem Content="{local:T 'Панорама 360°, с землёй'}" />
+                            <ComboBoxItem Content="{local:T 'Полоса неба на весь круг'}" />
+                            <ComboBoxItem Content="{local:T 'Обычное фото неба'}" />
+                            <ComboBoxItem Content="{local:T 'Готовая раскладка игры'}" />
+                            <ComboBoxItem Content="{local:T 'Развёртка куба крестом'}" />
+                        </ComboBox>
+                    </StackPanel>
+                    <TextBlock Text="{Binding InstalledText}" Style="{StaticResource Quiet}" Margin="0,4,0,0">
+                        <TextBlock.Visibility>
+                            <Binding Path="InstalledText" Converter="{x:Static local:Present.Instance}" />
+                        </TextBlock.Visibility>
+                    </TextBlock>
+                    <Button Content="{local:T 'Собрать из 6 картинок…'}" Click="OnCube" Padding="12,6" Margin="0,8,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
         <DataTemplate x:Key="Picker">
             <DockPanel Margin="0,0,16,0">
                 <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Sections}" SelectedIndex="{Binding Section}" Margin="0,0,0,10" AutomationProperties.Name="{local:T 'Раздел'}">
@@ -97,7 +120,7 @@
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <StackPanel>
-                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+                        <ContentControl Style="{StaticResource HelpLabel}" Tag="{Binding Title}" Content="{Binding Help}" FontSize="15" FontWeight="SemiBold" />
                         <TextBlock Text="{Binding Details}" Margin="0,2,0,0" FontSize="12" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                         <TextBlock Text="{Binding State}" Margin="0,4,0,0" FontSize="12" TextWrapping="Wrap">
@@ -192,6 +215,9 @@
                                                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
                                             <DockPanel>
                                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                                                    <Button Content="{local:T 'Картинки'}" Padding="12,5" Margin="0,0,8,0" Click="OnPictures"
+                                                            AutomationProperties.Name="{Binding Name, StringFormat={local:T 'Картинки {0}'}}"
+                                                            Visibility="{Binding HasPictures, Converter={StaticResource Shown}}" />
                                                     <Button Content="{local:T 'Удалить'}" Padding="12,5" Margin="0,0,16,0"
                                                             Command="{Binding DataContext.Remove, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                             CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name, StringFormat={local:T 'Удалить {0}'}}"
@@ -437,6 +463,11 @@
                                     <TextBlock Text="{local:T 'Земля всех карт'}" FontSize="18" FontWeight="SemiBold" />
                                     <TextBlock Style="{StaticResource Quiet}" Margin="0,2,0,12"
                                                Text="{local:T 'Хватит одной картинки травы. Чего не выберете, останется как в игре. Без рельефа программа сделает его сама.'}" />
+                                    <TextBlock Text="{Binding InstalledText}" TextWrapping="Wrap" Margin="0,0,0,12">
+                                        <TextBlock.Visibility>
+                                            <Binding Path="InstalledText" Converter="{x:Static local:Present.Instance}" />
+                                        </TextBlock.Visibility>
+                                    </TextBlock>
                                     <ItemsControl ItemsSource="{Binding Materials}" Focusable="False">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>
@@ -460,7 +491,7 @@
                                                 <Border Width="190" Height="190" Background="{DynamicResource ControlFillColorDefaultBrush}">
                                                     <Image Source="{Binding Before}" />
                                                 </Border>
-                                                <TextBlock Text="{local:T 'В игре'}" Style="{StaticResource Quiet}" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                                                <TextBlock Text="{Binding BeforeText}" Style="{StaticResource Quiet}" Margin="0,4,0,0" HorizontalAlignment="Center" />
                                             </StackPanel>
                                             <StackPanel>
                                                 <Border Width="190" Height="190" Background="{DynamicResource ControlFillColorDefaultBrush}">
@@ -532,6 +563,48 @@
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
+                </TabItem>
+                <TabItem Header="{local:T 'Небо'}">
+                    <Grid DataContext="{Binding Sky}" Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="350" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel Margin="0,0,16,0">
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0" LastChildFill="False">
+                                <Button Content="{local:T 'Вернуть небо игры'}" Padding="14,7" Command="{Binding Remove}"
+                                        IsEnabled="{Binding DataContext.CanChange, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Button DockPanel.Dock="Right" Content="{local:T 'Собрать небо'}" Padding="16,7" Style="{DynamicResource AccentButtonStyle}"
+                                        Command="{Binding Build}" IsEnabled="{Binding CanBuild}" />
+                            </DockPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="0,0,10,0">
+                                    <TextBlock Text="{local:T 'Где менять'}" Style="{StaticResource Quiet}" Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding SetNames}" SelectedIndex="{Binding Set}" AutomationProperties.Name="{local:T 'Где менять небо'}" />
+                                    <TextBlock Text="{Binding Note}" Style="{StaticResource Quiet}" Margin="0,6,0,14" />
+                                    <ContentControl Content="{Binding Day}" Focusable="False" />
+                                    <ContentControl Content="{Binding Night}" Focusable="False" />
+                                    <TextBlock Text="{local:T 'Поднять картинку над холмами'}" Style="{StaticResource Quiet}" Margin="0,2,0,4" />
+                                    <Slider Value="{Binding Lift}" Minimum="0" Maximum="15" LargeChange="3" SmallChange="1" AutomationProperties.Name="{local:T 'Поднять картинку над холмами'}" />
+                                    <TextBlock Style="{StaticResource Quiet}" Margin="0,10,0,0"
+                                               Text="{local:T 'Лучше всего подходит панорама 360° или шесть картинок куба. Облака на прозрачном фоне лягут поверх цвета неба. Ночью игра показывает картинку в полную яркость, поэтому берите тёмную.'}" />
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                        <DockPanel Grid.Column="1">
+                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Quiet}" Margin="0,8,0,0"
+                                       Text="{local:T 'Мышь или стрелки поворачивают, двойной щелчок возвращает вид. Солнца, луны и погоды здесь нет, время появления ночной картинки примерное.'}" />
+                            <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                                <Button Content="{Binding PlayText}" Command="{Binding Play}" Width="160" Padding="10,7" />
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding HourText}" FontSize="16" Width="52" TextAlignment="Right" VerticalAlignment="Center" />
+                                <Slider Value="{Binding Hour}" Minimum="0" Maximum="24" LargeChange="1" SmallChange="0.25" Margin="14,0,8,0" VerticalAlignment="Center"
+                                        AutomationProperties.Name="{local:T 'Время суток'}" />
+                            </DockPanel>
+                            <Border Background="{DynamicResource ControlFillColorDefaultBrush}">
+                                <local:SkyView x:Name="SkyPreview" Scene="{Binding Scene}" Hour="{Binding Hour}" AutomationProperties.Name="{local:T 'Просмотр неба'}" />
+                            </Border>
+                        </DockPanel>
+                    </Grid>
                 </TabItem>
             </TabControl>
         </DockPanel>

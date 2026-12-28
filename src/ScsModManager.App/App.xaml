@@ -5,6 +5,44 @@
     <Application.Resources>
         <BooleanToVisibilityConverter x:Key="Shown" />
 
+        <!-- Подпись с подсказкой: слово в Tag, текст подсказки в Content. Без текста знака «?» нет -->
+        <Style x:Key="HelpLabel" TargetType="ContentControl">
+            <Setter Property="IsTabStop" Value="True" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="150" />
+            <Setter Property="ToolTipService.ShowDuration" Value="60000" />
+            <Setter Property="ToolTip">
+                <Setter.Value>
+                    <ToolTip DataContext="{Binding PlacementTarget.Content, RelativeSource={RelativeSource Self}}">
+                        <TextBlock Text="{Binding}" MaxWidth="340" TextWrapping="Wrap" />
+                    </ToolTip>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <TextBlock Text="{TemplateBinding Tag}" VerticalAlignment="Center" />
+                            <Border x:Name="Mark" Width="15" Height="15" CornerRadius="7.5" Margin="5,0,0,0" BorderThickness="1" VerticalAlignment="Center"
+                                    BorderBrush="{DynamicResource TextFillColorSecondaryBrush}">
+                                <TextBlock Text="?" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Content" Value="{x:Null}">
+                                <Setter TargetName="Mark" Property="Visibility" Value="Collapsed" />
+                                <Setter Property="IsTabStop" Value="False" />
+                                <Setter Property="ToolTipService.IsEnabled" Value="False" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="Switch" TargetType="ToggleButton">
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">

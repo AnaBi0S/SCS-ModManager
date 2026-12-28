@@ -15,6 +15,7 @@ Author: **AnaBiOS**, [github.com/AnaBi0S](https://github.com/AnaBi0S). License: 
 - Switches a mod off and on, removes it, and keeps a copy so it can be installed again.
 - Warns when a mod contains C# scripts, because the game compiles and runs them.
 - Finds conflicts: two mods that want to put different files in the same place.
+- Shows the pictures inside a mod, even while the mod is off.
 
 **Models**
 - Lists buildings, vehicles, props and plants, and bridges, with a 3D preview by day and night.
@@ -29,6 +30,12 @@ Author: **AnaBiOS**, [github.com/AnaBi0S](https://github.com/AnaBi0S). License: 
 - Makes a new surface for the in-game brush from one picture.
 - Rebuilds the ground of all seven map types from your grass, soil, sand and rock.
 - Improves ground sharpness and close-up detail.
+- Shows the ground a mod has put into the game.
+
+**Sky**
+- Replaces the day and night sky for all cities or for one city type.
+- Takes a 360° panorama, six cube pictures or a picture already in the game's layout.
+- Has a preview with a time-of-day slider, so you can watch the sky change from dawn to night.
 
 The window is available in English and Russian, and follows the light or dark theme of Windows.
 
@@ -75,9 +82,16 @@ The country road is not supported in this mode, because grass is painted into it
 1. Open **Ground** and choose a grass picture. Everything else is optional.
 2. Press **Build the ground** and enter a name in Latin letters.
 
-A relief map can be a normal map (`_nor`, `_normal`) or a height map (`_disp`, `_height`), as PNG or JPG. EXR is not supported. Free textures from Poly Haven and ambientCG work well.
+For relief, a normal map works best (`_nor`, `_normal`, DX or GL); a height map (`_disp`, `_height`) also works, as PNG or JPG. If such a file lies next to the picture, the program finds it; without one, it makes the relief from the picture. The **?** next to "Relief" reminds you what fits. Buildings need normal maps of the DX kind. EXR is not supported. Free textures from Poly Haven and ambientCG work well.
 
 **Ground sharpness** changes the game's exe and four shader files. The originals are saved first, neighbouring bytes are checked, and an unknown game version is left alone. The 4096 setting is experimental and needs about 200 MB more of the game's memory.
+
+### Change the sky
+1. Open **Sky** and choose which cities to change.
+2. Drop a day picture, a night picture or both. For six cube pictures use the button that assembles them.
+3. Move the time slider to check the result, then build the sky.
+
+Choose a dark night picture: the game shows it at full brightness. The preview has no sun, moon or weather.
 
 ## Undoing changes
 
@@ -86,6 +100,7 @@ A relief map can be a normal map (`_nor`, `_normal`) or a height map (`_disp`, `
 | One mod | Switch it off or press **Remove** |
 | All mods | **Remove all mods** |
 | New ground | **Restore the game's ground** |
+| New sky | The button on the **Sky** tab that restores the game's sky |
 | Sharpness and shader | **Restore the game files**; the files become byte-for-byte the originals |
 
 Do this **before** uninstalling the program: removing the program does not remove mods from the game. Copies of mods and original game files stay in `%LOCALAPPDATA%\ScsModManager`. Delete that folder yourself only when you no longer need them.

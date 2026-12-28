@@ -126,6 +126,9 @@ public sealed class GroundAtlas
     public (Picture Color, Picture Bump) Original(string map) =>
         (Load(ColorPath(map)), Load(BumpPath(map)));
 
+    /// <summary>Земля включённого мода, подогнанная под размер игры.</summary>
+    public static Picture LoadLive(string file) => Picture.Load(file).Resize(N, N);
+
     Picture Load(string path)
     {
         var file = Path.Combine(_root, path);
@@ -152,11 +155,9 @@ public sealed class GroundAtlas
         for (int i = 0; i < N * N; i++) (col[i * 3], col[i * 3 + 1], col[i * 3 + 2]) = (ca[i * 4 + 2], ca[i * 4 + 1], ca[i * 4]);
         float[] low = TileBlur(col, 9), near = TileBlur(col, 2);
 
-        // «Трава» пустыни на самом деле песок, а у саванны и тундры остаётся свой цвет
-        bool desert = map == "Desert";
+        // У саванны и тундры остаётся свой цвет
         float blend = map is "Savannah" or "Tundra" ? 0 : prepared.OwnColor;
-        int Real(int m) => desert && m == (int)GroundMaterialKind.Grass ? (int)GroundMaterialKind.Sand : m;
-        int[] ma = [.. _a.Select(Real)], mb = [.. _b.Select(Real)];
+        int[] ma = [.. _a.Select(m => Real(map, m))], mb = [.. _b.Select(m => Real(map, m))];
 
         var sums = new double[Materials, 4];
         for (int t = 0; t < C * C; t++)
@@ -237,6 +238,61 @@ public sealed class GroundAtlas
         var sample = new Picture(size, size, part);
         return half ? sample.Resize(size / 2, size / 2) : sample;
     }
+
+    /// <summary>
+    /// Куски чужой готовой земли по материалам: цвет и рельеф. Null, если материал на этой карте не изменён или его нет.
+    /// Исходных картинок в готовой земле нет, поэтому берутся плитки, где этот материал один.
+    /// </summary>
+    public IReadOnlyList<(Picture Color, Picture Bump)?> Samples(string map, Picture color, Picture bump)
+    {
+        var game = Original(map).Color;
+        return [.. Enumerable.Range(0, Materials).Select(m =>
+        {
+            var (at, k) = Spot(map, m);
+            if (k == 0) return ((Picture, Picture)?)null;
+            var now = Crop(color, at, k);
+            return Differ(now, Crop(game, at, k)) < 3 ? null : (now, Crop(bump, at, k));
+        })];
+    }
+
+    /// <summary>Самый большой цельный квадрат плиток из одного материала. Размер 0, если такого нет.</summary>
+    (int At, int Size) Spot(string map, int material)
+    {
+        bool Pure(int s) => _used[s] && Real(map, _a[s]) == material && Real(map, _b[s]) == material;
+        foreach (int k in new[] { 8, 4, 2, 1 })
+            for (int row = 0; row + k <= C; row++)
+                for (int column = 0; column + k <= C; column++)
+                {
+                    bool whole = true;
+                    for (int i = 0; i < k * k && whole; i++)
+                    {
+                        int s = (row + i / k) * C + column + i % k;
+                        whole = Pure(s) && (i % k == 0 || !_left[s]) && (i < k || !_top[s]);
+                    }
+                    if (whole) return (row * C + column, k);
+                }
+        return (0, 0);
+    }
+
+    static Picture Crop(Picture atlas, int at, int k)
+    {
+        int size = k * T, left = at % C * T, top = at / C * T;
+        var part = new byte[size * size * 4];
+        for (int y = 0; y < size; y++) Array.Copy(atlas.Pixels, ((top + y) * N + left) * 4, part, y * size * 4, size * 4);
+        return new(size, size, part);
+    }
+
+    /// <summary>Средняя разница цвета. Половинный размер, потому что при обычной чёткости и нетронутые плитки сглажены.</summary>
+    static double Differ(Picture a, Picture b)
+    {
+        var (p, q) = (a.Resize(a.Width / 2, a.Height / 2).Pixels, b.Resize(b.Width / 2, b.Height / 2).Pixels);
+        long sum = 0;
+        for (int i = 0; i < p.Length; i++) if (i % 4 != 3) sum += Math.Abs(p[i] - q[i]);
+        return sum / (p.Length * 0.75);
+    }
+
+    /// <summary>«Трава» пустыни на самом деле песок.</summary>
+    static int Real(string map, int m) => map == "Desert" && m == (int)GroundMaterialKind.Grass ? (int)GroundMaterialKind.Sand : m;
 
     static void Halve(byte[] a) => Parallel.For(0, N / 2, y =>
     {
@@ -411,7 +467,8 @@ public static class Seamless
     static bool IsRelief(Picture picture, string name)
     {
         var words = Path.GetFileNameWithoutExtension(name).ToLowerInvariant().Split('_', '-', ' ', '.');
-        return !(words.Any(w => w is "ao" or "ambientocclusion" or "rough" or "roughness" or "arm" or "metal" or "metalness" or "spec" or "gloss")
+        // По самой картинке затенение от высот не отличить, оба серые
+        return !(words.Any(w => w is "ao" or "arm" or "orm" or "rough" or "roughness" or "metal" or "metallic" or "metalness" or "spec" or "specular" or "gloss" or "mask" || w.Contains("occlusion"))
             || KindOf(Channels(picture, 64)) == ReliefKind.Neither);
     }
 

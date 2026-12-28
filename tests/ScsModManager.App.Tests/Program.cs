@@ -41,6 +41,54 @@ static class Program
         var model = new MainViewModel(new ModLibrary(Path.Combine(dir, "mods"), dir, () => false), game, () => false, _ => { });
         var window = new MainWindow(model, new Settings(dir)) { Left = -20000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowInTaskbar = false, ShowActivated = false };
         window.Show();
+        if (word == "installed") // моды хозяина: только чтение, работаем с копией
+        {
+            var from = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SimCity Societies");
+            foreach (var f in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+            {
+                var to = Path.Combine(dir, "mods", Path.GetRelativePath(from, f));
+                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                File.Copy(f, to);
+            }
+            await model.RefreshAsync();
+            await Snap(window, Path.Combine(shots, "installed_list.png"));
+            model.SelectedTab = 3;
+            while (model.Ground.Before == null) await Settle();
+            foreach (var map in Enumerable.Range(0, 7))
+            {
+                model.Ground.Map = map;
+                await Task.Delay(1200);
+                await Settle();
+                Console.WriteLine($"{model.Ground.MapNames[map]}: " + string.Join(", ", model.Ground.Materials.Select(m => $"{m.Title} {(m.Color.Shown != null ? "из мода" : "-")}")));
+            }
+            model.Ground.Map = 4;
+            await Task.Delay(1200);
+            await SnapGround(window, shots, "installed_real");
+            model.SelectedTab = 4;
+            while (model.Sky.Scene == null) await Settle();
+            await Settle();
+            await Snap(window, Path.Combine(shots, "installed_sky.png"));
+            foreach (var row in model.Mods.Where(m => m.HasPictures))
+            {
+                var album = new PicturesWindow(row.Name, row.Pictures!) { Left = -20000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+                album.Show();
+                await album.Loading;
+                Check(album.Shown.All(t => t.Image != null), $"{row.Name}: картинок {album.Shown.Count}");
+                await Snap(album, Path.Combine(shots, $"installed_{row.Name}.png"));
+                album.Close();
+            }
+            window.Close();
+            Directory.Delete(dir, true);
+            return;
+        }
+        if (word == "sky") // С‚РѕР»СЊРєРѕ РЅРµР±Рѕ, РґР»СЏ Р±С‹СЃС‚СЂС‹С… РїСЂРѕРіРѕРЅРѕРІ
+        {
+            Directory.CreateDirectory(dir);
+            await RealSkyAsync(window, model, dir, shots);
+            window.Close();
+            Directory.Delete(dir, true);
+            return;
+        }
         model.SelectedTab = 1;
         while (model.Textures.Items == null) await Settle();
         model.Textures.Search = word;
@@ -103,6 +151,7 @@ static class Program
                 File.WriteAllBytes(Path.Combine(shots, $"thumbs_{g.Key}.png"), new Picture(72 * 16, 72 * 6, sheet).ToPng(false));
             }
         });
+        await RealSkyAsync(window, model, dir, shots);
         if (grass != null)
         {
             model.SelectedTab = 3;
@@ -164,6 +213,79 @@ static class Program
         png.Frames.Add(BitmapFrame.Create(image));
         using var s = File.Create(file);
         png.Save(s);
+    }
+
+    /// <summary>Купол настоящей игры. Разметка та же, что в опыте 28.12.2026: в игре слева направо стояли 3, 2, 1, то есть картинка видна зеркально.</summary>
+    static async Task RealSkyAsync(MainWindow window, MainViewModel model, string dir, string shots)
+    {
+        var s = model.Sky;
+        model.SelectedTab = 4;
+        while (s.Scene == null) await Settle();
+        Console.WriteLine("небо: " + string.Join("; ", s.SetNames!));
+        Check(s.SetNames!.Count == 16, $"наборов {s.SetNames.Count - 1}");
+        var skies = await Task.Run(() => Skies.Load(model.Game!.Root));
+        Check(skies.Sets.Count(x => x.Name == x.Id) == 0, "у всех наборов есть название");
+        // Цвет точки говорит, куда она смотрит: красный растёт вправо, зелёный вверх
+        const int w = 2048, h = 1024;
+        var pixels = new byte[w * h * 4];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) (pixels[(y * w + x) * 4 + 2], pixels[(y * w + x) * 4 + 1], pixels[(y * w + x) * 4 + 3]) = ((byte)(x * 255 / w), (byte)((h - y) * 255 / h), 255);
+        var made = SkyPainter.Paint(skies.Dome, new Picture(w, h, pixels), SkyLayout.Sphere, 0, 1024);
+        (int R, int G) At(double u, double v) { int i = ((int)(v * 1024) * 1024 + (int)(u * 1024)) * 4; return (made.Pixels[i + 2], made.Pixels[i + 1]); }
+        Check(At(0.1, 0.49).R > At(0.3, 0.49).R && At(0.3, 0.49).R > At(0.45, 0.49).R, $"верхняя полоса зеркальна: {At(0.1, 0.49)} {At(0.3, 0.49)} {At(0.45, 0.49)}");
+        Check(At(0.6, 0.99).R > At(0.9, 0.99).R && Math.Abs(At(0.25, 0.49).R - 127) < 4, $"нижняя полоса продолжает круг: {At(0.6, 0.99)} {At(0.9, 0.99)}, середина {At(0.25, 0.49)}");
+        Check(Math.Abs(At(0.25, 0.49).G - 128) < 5 && At(0.25, 0.2).G > 155 && At(0.25, 0.2).G < 185, $"горизонт внизу полосы: {At(0.25, 0.49).G}, выше {At(0.25, 0.2).G}");
+        double seam = Math.Max(Math.Abs(At(0.998, 0.4).R - At(0.002, 0.9).R), Math.Abs(At(0.002, 0.4).R - At(0.998, 0.9).R));
+        Check(seam < 4, $"полосы стыкуются без шва, разница {seam}");
+        Check(!made.HasAlpha, "непрозрачная панорама осталась непрозрачной");
+
+        await Snap(window, Path.Combine(shots, "real_sky_game.png"));
+        var pano = Path.Combine(dir, "pano.png");
+        SavePicture(pano, 4096, 2048, Panorama, new PngBitmapEncoder());
+        var before = s.Scene;
+        await s.LoadAsync(s.Day, pano);
+        while (s.Scene == before) await Settle();
+        await Settle();
+        await Snap(window, Path.Combine(shots, "real_sky_own.png"));
+        foreach (var hour in new[] { 5.5, 20, 21, 23 })
+        {
+            s.Hour = hour;
+            await Settle();
+            await Snap(window, Path.Combine(shots, $"real_sky_{hour:00.0}.png"), false);
+        }
+        var cubeDir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(shots))!, "cube"); // шесть картинок для пробы, если их положили
+        if (Directory.Exists(cubeDir))
+        {
+            s.Hour = 12;
+            var box = new CubeWindow { Left = -20000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+            box.Show();
+            await box.AddAsync(Directory.GetFiles(cubeDir));
+            Console.WriteLine($"куб: {box.StatusText} {SkyCube.Seams(box.Sides)}");
+            await Snap(box, Path.Combine(shots, "real_cube.png"));
+            before = s.Scene;
+            await s.AssembleAsync(s.Day, box.Sides);
+            box.Close();
+            while (s.Scene == before) await Settle();
+            await Settle();
+            await Snap(window, Path.Combine(shots, "real_sky_cube.png"));
+        }
+        var marked = Path.Combine(Environment.CurrentDirectory, @"experiments\sky\files\Data\Graphics\Textures\Environment\SC5S_DFT_Good Weather.png");
+        if (!File.Exists(marked)) return;
+        s.Hour = 12;
+        before = s.Scene;
+        await s.LoadAsync(s.Day, marked);
+        while (s.Scene == before) await Settle();
+        Check(s.Day.Layout == (int)SkyLayout.Game, "готовая раскладка узнана");
+        await Settle();
+        await Snap(window, Path.Combine(shots, "real_sky_marked.png"));
+
+        static Color Panorama(int x, int y)
+        {
+            if (y >= 1024) return Color.FromRgb(60, 90, 50);
+            int part = x / 512; // восемь сторон света, ровные вертикали и линия каждые 15 градусов
+            bool line = x % 512 < 10 || y % 171 < 8;
+            byte light = (byte)(70 + y * 130 / 1024);
+            return line ? Colors.White : Color.FromRgb((byte)(part * 30), light, (byte)(230 - part * 12));
+        }
     }
 
     static async Task SnapGround(Window window, string shots, string name)
@@ -277,6 +399,7 @@ static class Program
             Check(left.Count == 1 && left[0].EndsWith("SC5T_Lush.png"), "после возврата остались: " + string.Join(", ", left));
 
             await Ground();
+            await Sky();
 
             // Другой язык: новое окно, та же модель
             model.SelectedTab = 3;
@@ -297,6 +420,145 @@ static class Program
             Directory.Delete(dir, true);
         }
 
+        async Task Sky()
+        {
+            var s = model.Sky;
+            model.SelectedTab = 4;
+            while (s.Scene == null) await Settle();
+            Check(!s.CanBuild && s.SetNames!.Count == 3 && s.Set == 0, "небо: наборы " + string.Join("; ", s.SetNames!));
+            var pano = Path.Combine(packs, "небо.png");
+            SavePicture(pano, 800, 400, (x, y) => Color.FromRgb((byte)(x * 255 / 800), (byte)(y < 200 ? 90 : 0), 200), new PngBitmapEncoder());
+            var before = s.Scene;
+            await s.LoadAsync(s.Day, pano);
+            while (s.Scene == before) await Settle();
+            Check(s.CanBuild && s.Day.Layout == (int)SkyLayout.Sphere, "панорама узнана по размеру");
+            await Cube();
+            (s.Set, s.Hour) = (2, 21);
+            await Settle(); await Settle();
+            Check(s.HourText == "21:00" && s.Note.Contains("40%"), "подсказка: " + s.Note);
+            await Shot("18_sky");
+            s.Play.Execute(null);
+            await Task.Delay(700);
+            Check(s.IsPlaying && s.Hour != 21, "сутки идут: " + s.HourText);
+            model.SelectedTab = 0;
+            Check(!s.IsPlaying, "на другой вкладке прокрутка стоит");
+            model.SelectedTab = 4;
+            await BuildSky("Sky A");
+            string one = Path.Combine(mods, @"Data\Graphics\Textures\Environment\SC5S_One.png"), two = Path.Combine(mods, @"Data\Graphics\Textures\Environment\SC5S_Two.png");
+            Check(File.Exists(two) && !File.Exists(one) && Row("Sky A").IsOn, "изменён только выбранный город");
+            s.Set = 0;
+            await BuildSky("Sky B");
+            Check(File.Exists(one) && File.Exists(two) && Row("Sky B").IsOn && !Row("Sky A").IsOn, "второе небо сменило первое");
+            Check(!File.Exists(Path.Combine(mods, @"Data\Graphics\Textures\Environment\SC5S_Dark.png")), "ночь без картинки не тронута");
+            Check(Picture.Load(one) is { Width: 1024, Height: 1024, HasAlpha: false }, "размер и непрозрачность");
+            await Answered(Pressed(s.Remove), true);
+            await Settle();
+            Check(!File.Exists(one) && Row("Sky B").CanInstall && Row("Sky A").CanInstall, "вернулось небо игры");
+
+            // Включённое небо видно без своих картинок, а при новом дне прежняя ночь остаётся
+            await s.LoadAsync(s.Night, pano);
+            await BuildSky("Sky C");
+            var dark = Path.Combine(mods, @"Data\Graphics\Textures\Environment\SC5S_Dark.png");
+            var night = File.ReadAllBytes(dark);
+            s.Day.Slot.Set(null, null);
+            s.Night.Slot.Set(null, null);
+            for (int i = 0; i < 40 && s.Night.Slot.Installed == null; i++) await Settle();
+            Check(s.Day.Slot.Shown != null && s.Night.InstalledText?.Contains("Sky C") == true && !s.CanBuild, "стоящее небо показано: " + s.Night.InstalledText);
+            await Settle();
+            await Shot("21_sky_installed");
+            await s.LoadAsync(s.Day, pano);
+            await BuildSky("Sky D");
+            Check(Row("Sky D").IsOn && !Row("Sky C").IsOn && File.ReadAllBytes(dark).SequenceEqual(night), "прежняя ночь перешла в новое небо");
+            await Answered(Pressed(s.Remove), true);
+            for (int i = 0; i < 40 && s.Night.Slot.Installed != null; i++) await Settle();
+            Check(!File.Exists(dark) && s.Night.InstalledText == null, "после возврата показано небо игры");
+            await Shot("21_sky_game");
+
+            // Стороны нарисованы по правилам OpenGL, независимо от раскладки в программе: цвет точки равен направлению взгляда
+            async Task Cube()
+            {
+                const int n = 256;
+                (double X, double Y, double Z) To(int side, double a, double b) => side switch { 0 => (-1, -b, a), 1 => (a, -b, 1), 2 => (1, -b, -a), 3 => (-a, -b, -1), 4 => (a, 1, b), _ => (a, -1, -b) };
+                static Color Of(double x, double y, double z)
+                {
+                    double r = Math.Sqrt(x * x + y * y + z * z);
+                    return Color.FromRgb((byte)(127.5 + 127 * x / r), (byte)(127.5 + 127 * y / r), (byte)(127.5 + 127 * z / r));
+                }
+                string[] codes = ["nx", "pz", "px", "nz", "py", "ny"];
+                var files = codes.Select(c => Path.Combine(packs, "cube", $"sky_{c}.png")).ToArray();
+                for (int i = 0; i < 6; i++)
+                {
+                    int side = i;
+                    SavePicture(files[i], n, n, (x, y) => { var (dx, dy, dz) = To(side, (x + 0.5) / n * 2 - 1, (y + 0.5) / n * 2 - 1); return Of(dx, dy, dz); }, new PngBitmapEncoder());
+                }
+                var sides = files.Select(f => (Picture?)SkyCube.Load(f)).ToArray();
+                Check(SkyCube.Fits(sides), $"края куба сходятся: {SkyCube.Seams(sides)}");
+                int Worst(Picture p)
+                {
+                    int worst = 0;
+                    for (int y = 0; y < p.Height; y += 7) for (int x = 0; x < p.Width; x += 7)
+                    {
+                        double turn = ((x + 0.5) / p.Width * 4 - 1.5) * Math.PI / 2, up = (0.5 - (y + 0.5) / p.Height) * Math.PI;
+                        var c = Of(Math.Cos(up) * Math.Sin(turn), Math.Sin(up), Math.Cos(up) * Math.Cos(turn));
+                        int at = (y * p.Width + x) * 4;
+                        worst = Math.Max(worst, Math.Max(Math.Abs(p.Pixels[at] - c.B), Math.Max(Math.Abs(p.Pixels[at + 1] - c.G), Math.Abs(p.Pixels[at + 2] - c.R))));
+                    }
+                    return worst;
+                }
+                int off = Worst(SkyCube.ToPanorama(sides));
+                Check(off <= 3, $"панорама из куба смотрит куда надо, разница {off}");
+                Picture?[] mixed = [sides[0], sides[2], sides[3], sides[1], SkyCube.Turned(sides[4]!), null];
+                var fixedUp = SkyCube.Arrange(mixed);
+                Check(!SkyCube.Fits(mixed) && SkyCube.Fits(fixedUp) && fixedUp[1] == sides[1] && fixedUp[4]!.Pixels.SequenceEqual(sides[4]!.Pixels), "перепутанные стороны и повёрнутый верх встали на место");
+                Check(new[] { "SkyPosX.png", "day_front.jpg", "SKY_NZ.png", "box_up.png", "Sunset Left.png", "dn.png" }.Select(SkyCube.SideOf).SequenceEqual([2, 1, 3, 4, 0, 5]) && SkyCube.SideOf("облако 1.png") == null, "стороны узнаны по именам");
+
+                var cross = Path.Combine(packs, "cross.png");
+                SavePicture(cross, n * 4, n * 3, (x, y) =>
+                {
+                    int side = Array.IndexOf(SkyCube.Places, (x / n, y / n));
+                    if (side < 0) return Colors.Black;
+                    var (dx, dy, dz) = To(side, (x % n + 0.5) / n * 2 - 1, (y % n + 0.5) / n * 2 - 1);
+                    return Of(dx, dy, dz);
+                }, new PngBitmapEncoder());
+                await s.LoadAsync(s.Night, cross);
+                Check(s.Night.Layout == (int)SkyLayout.Cross && Worst(SkyCube.ToPanorama(SkyCube.Slice(s.Night.Slot.Picture!))) <= 3, "развёртка крестом узнана и разрезана");
+                var photo = new Picture(1024, 768, new byte[1024 * 768 * 4]);
+                for (int i = 0; i < photo.Pixels.Length; i++) photo.Pixels[i] = (byte)(i / 4096 + i % 4096 / 40);
+                Check(SkyPainter.Guess(photo) == SkyLayout.Photo, "фото 4 к 3 не принято за развёртку");
+
+                var box = new CubeWindow { Left = -20000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+                box.Show();
+                Check(!box.IsReady && box.StatusText.Contains("PZ"), "пустое окно: " + box.StatusText);
+                await Snap(box, Path.Combine(shots, $"19_cube_empty_{theme}.png"));
+                await box.AddAsync([pano]);
+                Check(!box.IsReady && box.StatusText.Contains("небо.png"), "непонятное имя: " + box.StatusText);
+                await box.SetAsync(1, pano);
+                Check(box.Sides[1] == null && box.StatusText.Contains("не квадратная"), "не квадрат: " + box.StatusText);
+                await box.AddAsync(files[..5]);
+                Check(box.IsReady && box.StatusText.StartsWith("Края сходятся,"), "без низа можно: " + box.StatusText);
+                await Snap(box, Path.Combine(shots, $"19_cube_{theme}.png"));
+                await s.AssembleAsync(s.Night, box.Sides);
+                Check(s.Night.HasPicture && s.Night.Cube != null && s.Night.Layout == (int)SkyLayout.Sphere, "небо собрано из шести картинок");
+                box.Close();
+                s.Night.Slot.Set(null, null);
+                Check(s.Night.Cube == null, "куб убран вместе с картинкой");
+                await Settle();
+            }
+
+            async Task BuildSky(string name)
+            {
+                await Settle();
+                s.Build.Execute(null);
+                await Settle();
+                model.Prompt!.Input!.Text = name;
+                model.Yes.Execute(null);
+                while (model.HasPrompt || model.IsBusy) await Settle();
+                while (!model.HasPrompt) await Settle();
+                model.No.Execute(null);
+                await Settle();
+            }
+        }
+
         async Task Ground()
         {
             var g = model.Ground;
@@ -315,6 +577,23 @@ static class Program
             model.SelectedTab = 3;
             for (int i = 0; i < 40 && g.Before == null; i++) await Settle();
             Check(!g.CanCreateCover && !g.CanBuild && g.Before != null, "без картинок делать нечего: " + g.StateText);
+
+            Check(g.CoverNormal.Help?.Contains("карта нормалей") == true && g.CoverColor.Help == null && g.Materials.All(m => m.Normal.Help != null && m.Color.Help == null), "подсказка только у рельефа");
+            var labels = Visuals(window).OfType<System.Windows.Controls.ContentControl>().Where(c => c.Tag is "Рельеф" && c.IsVisible).ToList();
+            var tip = (System.Windows.Controls.ToolTip)labels[0].ToolTip;
+            tip.PlacementTarget = labels[0];
+            await Settle();
+            Check(labels.Count == 5 && (tip.Content as System.Windows.Controls.TextBlock)?.Text == g.CoverNormal.Help, $"подсказок у рельефа {labels.Count}, текст на месте");
+
+            static IEnumerable<DependencyObject> Visuals(DependencyObject of)
+            {
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(of); i++)
+                {
+                    var child = VisualTreeHelper.GetChild(of, i);
+                    yield return child;
+                    foreach (var deeper in Visuals(child)) yield return deeper;
+                }
+            }
 
             string leaf = Path.Combine(packs, "лист.png"), leafNormal = Path.Combine(packs, "лист_normal.png");
             SavePicture(leaf, 600, 500, (x, y) => Color.FromRgb((byte)(60 + x % 50), (byte)(120 + y % 50), 40), new PngBitmapEncoder());
@@ -364,11 +643,28 @@ static class Program
             await Settle();
             Check(Row(GroundViewModel.GroundMod).IsOn && Row(GroundViewModel.OldGroundMod).CanInstall && new FileInfo(loose).Length > 10000, "земля собрана, прежняя в хранилище");
             Check(Directory.GetFiles(Path.GetDirectoryName(loose)!, "SC5T_*").Length == 14, "14 картинок");
+            var grass = g.Materials[0];
+            Check(grass.Color.Installed == null && g.InstalledText?.Contains(GroundViewModel.GroundMod) == true, "со своей картинкой прежние не показаны: " + g.InstalledText);
+            grass.Color.Set(null, null);
+            for (int i = 0; i < 40 && grass.Color.Installed == null; i++) await Settle();
+            Check(grass.Color.Shown != null && !grass.Color.HasPicture && !g.CanBuild && g.BeforeText == "Сейчас", "трава включённого мода видна на вкладке");
+            await SnapGround(window, shots, "installed_" + theme);
+            var ground = Row(GroundViewModel.GroundMod);
+            Check(ground.Pictures!.Count == 14, "у мода 14 картинок");
+            var album = new PicturesWindow(ground.Name, ground.Pictures) { Left = -20000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, ShowActivated = false };
+            album.Show();
+            await album.Loading;
+            Check(album.Shown.Count == 14 && album.Shown.All(t => t.Image != null && t.Details == "2048×2048"), "все картинки мода показаны");
+            await Snap(album, Path.Combine(shots, $"20_pictures_{theme}.png"));
+            album.Close();
             Check(steps.Count > 15 && steps.Skip(1).Zip(steps).All(p => p.First >= p.Second || p.First == 0) && model.ProgressText == null, $"полоса росла, шагов {steps.Count}, потом убрана");
 
             await Answered(Pressed(g.RemoveGround), true);
             await Answered(Task.CompletedTask, false);
             Check(!File.Exists(loose) && Row(GroundViewModel.GroundMod).CanInstall, "вернулась земля игры");
+            for (int i = 0; i < 40 && g.InstalledText != null; i++) await Settle();
+            Check(g.InstalledText == null && grass.Color.Shown == null, "без мода места снова пустые");
+            Check(Row(GroundViewModel.GroundMod).Pictures is { Count: 14 } packed && packed[0].Read().Length > 1000, "картинки видны и в копии");
 
             // Рельеф: серые высоты годятся, затенение и EXR нет
             string high = Path.Combine(packs, "песок_disp.png"), shade = Path.Combine(packs, "песок_ao.png"), exr = Path.Combine(packs, "песок_nor.exr");
@@ -380,6 +676,16 @@ static class Program
             var relief = Seamless.Relief(g.Materials[2].Normal.Picture!, 256);
             Check(relief.Where((_, i) => i % 3 == 2).Average() > 230 && relief.Max() > 170, "серые высоты нашлись рядом и стали картой нормалей");
             await Answered(g.LoadAsync(g.Materials[2].Normal, shade), false);
+            var set = Path.Combine(packs, "набор");
+            string Of(string map) => Path.Combine(set, $"grass_02_{map}_4k.png");
+            Directory.CreateDirectory(set);
+            foreach (var map in new[] { "base", "height", "amibent_occlusion", "mask" }) File.Copy(high, Of(map));
+            Check(GroundViewModel.FindRelief(Of("base")) == Of("height"), "у _base нашлись высоты");
+            File.Copy(leafNormal, Of("normal_gl"));
+            Check(GroundViewModel.FindRelief(Of("base")) == Of("normal_gl"), "нормали важнее высот");
+            File.Copy(leafNormal, Of("normal_dx"));
+            Check(GroundViewModel.FindRelief(Of("base")) == Of("normal_dx"), "сначала вид DirectX");
+            Check(new[] { "amibent_occlusion", "mask" }.All(n => Seamless.ReliefProblem(Picture.Load(high), Path.GetFileName(Of(n))) != null) && Seamless.ReliefProblem(Picture.Load(high), Path.GetFileName(Of("height"))) == null, "затенение и маска отклонены, высоты приняты");
             await Answered(g.LoadAsync(g.Materials[2].Normal, exr), false);
             await Answered(g.LoadAsync(g.Materials[2].Normal, leaf), false);
 
@@ -727,6 +1033,16 @@ static class Program
         }
         Put(Path.Combine(root, "Data", "XMLDb", "Roads", "a.xml"), "<Road style='A'><TraitList><Trait name='Sidewalk' height='0.06'/></TraitList><Texture type='ENVIRONMENT_DEFAULT' texture='R Straight'/><Sidewalk type='ENVIRONMENT_DEFAULT' texture='R Curb'/>"
             + "<TextureTransition type='ENVIRONMENT_DEFAULT' texture='T'/><TextureTransition type='ENVIRONMENT_DESERT' texture='T_Desert'/></Road>");
+        foreach (var (name, color) in new[] { ("One", Colors.LightSkyBlue), ("Two", Colors.Plum), ("Dark", Colors.MidnightBlue) })
+            SavePicture(Path.Combine(root, "Data", "Graphics", "Textures", "Environment", $"SC5S_{name}.png"), 64, 64, (x, y) => color, new PngBitmapEncoder());
+        File.WriteAllBytes(Path.Combine(root, "Data", "Graphics", "Models", "SC5_Skybox.xac"), TestModel.Cube());
+        Put(Path.Combine(root, "Data", "XMLDb", "Art", "Skies", "a.xml"), "<T><SkySet name='Default'><Sky day='SC5S_One' night='SC5S_Dark'/></SkySet><SkySet name='Fun City'><Sky day='SC5S_Two' night='SC5S_dark'/></SkySet><SkySet name='Unused'><Sky day='SC5S_One' night='SC5S_One'/></SkySet></T>");
+        foreach (var (name, clouds) in new[] { ("Default", "0.85"), ("Fun City", "0.4") })
+        {
+            Put(Path.Combine(root, "Data", "XMLDb", "Art", "LightingSets", name + ".xml"), $"<T><LightingSet ID='{name}'><Color time='0' cloudAlpha='0'><SkyLow r='0.1' g='0.1' b='0.3'/><SkyMid r='0.1' g='0.1' b='0.2'/><SkyHigh r='0' g='0' b='0.1'/></Color>"
+                + $"<Color time='7' cloudAlpha='{clouds}'><SkyLow r='0.5' g='0.7' b='0.9'/><SkyMid r='0.3' g='0.5' b='0.8'/><SkyHigh r='0.2' g='0.4' b='0.6'/></Color><Color time='21' cloudAlpha='0.1'><SkyLow r='1.1' g='0.6' b='0.3'/><SkyMid r='0.6' g='0.3' b='0.4'/><SkyHigh r='0.2' g='0.1' b='0.3'/></Color></LightingSet></T>");
+            Put(Path.Combine(root, "Data", "XMLDb", "Game", "Profiles", name + ".xml"), $"<Profile name='{name}' lighting='{name}' sky='{name.ToLowerInvariant()}'/>");
+        }
         Put(Path.Combine(objects, "hall.xml"), "<Building ID='Hall'><Model>Hall</Model><portrait>Face</portrait></Building>");
         Put(Path.Combine(objects, "house.xml"), "<Building ID='House'><Model>House</Model></Building>");
         Put(Path.Combine(root, "Localization", "Russian", "ObjectText", "BuildingText.xml"),
