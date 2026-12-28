@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/ScsModManager.Core/ScsModManager.Core.csproj" />
+  <Project Path="src/ScsModManager.Cli/ScsModManager.Cli.csproj" />
+  <Project Path="tests/ScsModManager.Core.Tests/ScsModManager.Core.Tests.csproj" />
+  <Project Path="src/ScsModManager.App/ScsModManager.App.csproj" />
+  <Project Path="tests/ScsModManager.App.Tests/ScsModManager.App.Tests.csproj" />
+</Solution>

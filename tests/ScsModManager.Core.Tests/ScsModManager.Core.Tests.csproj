@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\TestModel.cs" />
+    <ProjectReference Include="..\..\src\ScsModManager.Core\ScsModManager.Core.csproj" />
+  </ItemGroup>
+</Project>

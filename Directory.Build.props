@@ -1,0 +1,16 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Version>1.0.0</Version>
+    <Authors>AnaBiOS</Authors>
+    <Company>AnaBiOS</Company>
+    <Product>SCS Mod Manager</Product>
+    <Copyright>Copyright (c) 2026 AnaBiOS</Copyright>
+    <!-- В готовой программе не нужны ни отладочные файлы, ни путь к папке, где её собирали -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+</Project>

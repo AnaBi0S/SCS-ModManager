@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- Собственные вставки в шейдеры, кода EA в них нет -->
+    <EmbeddedResource Include="..\..\reference\hd_ground.fxh" LogicalName="hd_ground.fxh" />
+    <EmbeddedResource Include="..\..\reference\hd_normal.fxh" LogicalName="hd_normal.fxh" />
+  </ItemGroup>
+</Project>

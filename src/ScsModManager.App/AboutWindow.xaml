@@ -1,0 +1,30 @@
+<Window x:Class="ScsModManager.App.AboutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:ScsModManager.App"
+        Title="{local:T 'О программе'}" Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Grid x:Name="Root" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+          TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+        <StackPanel Margin="24,20">
+            <DockPanel>
+                <Image Source="app.ico" Width="72" Height="72" Margin="0,0,18,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="SCS Mod Manager" FontSize="22" FontWeight="SemiBold" />
+                    <TextBlock x:Name="VersionText" Margin="0,2,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </DockPanel>
+            <TextBlock Margin="0,16,0,0" TextWrapping="Wrap" Text="{local:T 'Менеджер модов для SimCity Societies и дополнения Destinations: моды, картинки моделей, дороги и земля.'}" />
+            <TextBlock Margin="0,12,0,0">
+                <Run Text="{local:T 'Автор:'}" /> <Run x:Name="AuthorName" FontWeight="SemiBold" />
+            </TextBlock>
+            <TextBlock Margin="0,4,0,0"><Hyperlink x:Name="GitHubLink" Click="OnGitHub"><Run x:Name="GitHubText" /></Hyperlink></TextBlock>
+            <TextBlock Margin="0,16,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Text="{local:T 'Любительская программа, не связана с Electronic Arts и Tilted Mill. Файлов игры внутри нет, нужна своя копия игры.'}" />
+            <DockPanel Margin="0,20,0,0" LastChildFill="False">
+                <Button x:Name="DonateButton" Content="{local:T 'Поддержать автора'}" Padding="14,7" Click="OnDonate" />
+                <Button DockPanel.Dock="Right" Content="{local:T 'Закрыть'}" Padding="18,7" IsCancel="True" IsDefault="True" />
+            </DockPanel>
+        </StackPanel>
+    </Grid>
+</Window>
